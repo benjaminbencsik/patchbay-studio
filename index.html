@@ -2381,10 +2381,17 @@ let PAD_ON=false;
 /* note bus: lets plugin faces light up keys / steps when notes play */
 const NOTEW=new Set();
 function noteBus(tid,p,v,time,dur){if(!NOTEW.size)return;const ms=Math.max(0,(time-ctx.currentTime)*1000);for(const w of NOTEW){if(!w.el.isConnected){NOTEW.delete(w);continue}if(w.tid===tid)setTimeout(()=>w.fn(p,v,dur,time),ms)}}
+/* safety clipper after the limiter: the compressor-based limiter can let a fraction of a dB through on sharp hits,
+   so this catches whatever is left and guarantees nothing goes past the ceiling. Input is pre-scaled by 1/2 so the
+   curve covers ±2 (+6 dB). Below 94% of the ceiling it is a straight line, so normal audio is untouched. */
+const SAFE_CURVES=new Map();
+function safetyCurve(c){const key=c?c.toFixed(5):'off';let k=SAFE_CURVES.get(key);if(k)return k;const N=8193,cv=new Float32Array(N),kn=c*.94;
+  for(let i=0;i<N;i++){const x=(i/(N-1)*2-1)*2,a=Math.abs(x);let y=a;if(c&&a>kn)y=kn+(c-kn)*Math.tanh((a-kn)/(c-kn));cv[i]=Math.sign(x)*y}
+  SAFE_CURVES.set(key,cv);return cv}
 class Engine{
   constructor(c){this.ctx=c;this.master=c.createGain();this.lim=c.createDynamicsCompressor();this.lim.threshold.value=-1.5;this.lim.knee.value=0;this.lim.ratio.value=20;this.lim.attack.value=.002;this.lim.release.value=.12;
-    this.an=c.createAnalyser();this.an.fftSize=1024;this.limIn=c.createGain();this.limOut=c.createGain();this.master.connect(this.limIn);this.limIn.connect(this.lim);this.lim.connect(this.limOut);this.limOut.connect(this.an);this.an.connect(c.destination);this.nodes=new Map();this.srcs=new Set();this.setLimiter(typeof S!=='undefined'?mlim():MLIM_DEF)}
-  setLimiter(m){const c=this.ctx,L=this.lim,on=m.on!==false;const set=(prm,v)=>sp(c,prm,v);set(L.threshold,on?-1:0);set(L.ratio,on?20:1);set(L.knee,0);set(L.attack,.001);set(L.release,m.release||.12);set(this.limIn.gain,on?dbToGain(m.push||0):1);set(this.limOut.gain,on?dbToGain((m.ceiling??-.3)-.25):1)}
+    this.an=c.createAnalyser();this.an.fftSize=1024;this.limIn=c.createGain();this.limOut=c.createGain();this.clipIn=c.createGain();this.clipIn.gain.value=.5;this.clip=c.createWaveShaper();this.clip.oversample='none';this.master.connect(this.limIn);this.limIn.connect(this.lim);this.lim.connect(this.limOut);this.limOut.connect(this.clipIn);this.clipIn.connect(this.clip);this.clip.connect(this.an);this.an.connect(c.destination);this.nodes=new Map();this.srcs=new Set();this.setLimiter(typeof S!=='undefined'?mlim():MLIM_DEF)}
+  setLimiter(m){const c=this.ctx,L=this.lim,on=m.on!==false;const set=(prm,v)=>sp(c,prm,v);set(L.threshold,on?-1:0);set(L.ratio,on?20:1);set(L.knee,0);set(L.attack,.001);set(L.release,m.release||.12);set(this.limIn.gain,on?dbToGain(m.push||0):1);set(this.limOut.gain,on?dbToGain((m.ceiling??-.3)-.25):1);this.clip.curve=safetyCurve(on?dbToGain(m.ceiling??-.3):0)}
   sync(tracks){const ids=new Set(tracks.map(t=>t.id));for(const id of[...this.nodes.keys()])if(!ids.has(id))this.drop(id);const solo=tracks.some(t=>t.solo&&t.type!=='return');this._tracks=tracks;
     for(const t of tracks)if(t.type==='return')this.syncTrack(t,solo);for(const t of tracks)if(t.type!=='return')this.syncTrack(t,solo);this.wireSidechains(tracks);sp(this.ctx,this.master.gain,dbToGain(S.masterVol))}
   /* sidechain: connect each Sidechain effect's key input to the chosen track's post-effects signal */
@@ -4753,7 +4760,7 @@ function menuAt(btn,items){const r=btn.getBoundingClientRect();if(MENU&&MENU._fr
 const SKINS=[['tape','Tape'],['midnight','Midnight'],['synthwave','Synthwave'],['console','Console'],['mono','Mono'],['daylight','Daylight']];
 /* ---- install as an app (hosted copy only) ---- */
 /* ---------- updates: the hosted copy checks version.json and offers a one-click update ---------- */
-const APP_VERSION=31;const UPD={latest:0,notes:''};
+const APP_VERSION=32;const UPD={latest:0,notes:''};
 const canUpdate=()=>!inClaude()&&/^https?:$/.test(location.protocol);
 async function checkUpdate(manual){if(!canUpdate()){if(manual)toast('This copy always opens the newest version');return}
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();UPD.latest=+j.version||0;UPD.notes=j.notes||'';renderUpdBtn();

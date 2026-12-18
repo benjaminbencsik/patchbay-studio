@@ -919,6 +919,9 @@ body.learning .learn{outline:2px dashed var(--accent);outline-offset:2px;border-
 .tunewrap,.eq8wrap{width:100%}.eq8w{height:180px}.eq8n{width:20px;height:20px;margin:-10px 0 0 -10px;font-size:10px}.eq8n.off{opacity:.35;box-shadow:none;background:var(--fdim,#888)}.eq8n.sel{outline:2px solid var(--fink,#fff);outline-offset:2px}
 .eq8ed{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.eq8tabs{display:flex;gap:2px}.eq8tab{width:24px;height:24px;border:1px solid var(--fline,var(--line));background:var(--ctl,#0004);color:var(--fink,#fff);border-radius:3px;font:700 11px var(--f-mono);cursor:pointer}
 .eq8tab.on{background:var(--arc,var(--accent));color:#111}.eq8tab.off:not(.on){opacity:.45}
+.bbwrap{width:100%}.bbw{position:relative;width:100%;height:190px;border-radius:5px;background:var(--disp,#0005);border:1px solid var(--fline,var(--line));cursor:crosshair;touch-action:none}.bbcv{position:absolute;inset:0;width:100%;height:100%}
+.bbtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.bbtop .sel{max-width:210px}.bbtabs{display:flex;gap:2px}
+.bbtab{height:26px;padding:0 12px;border:1px solid var(--fline,var(--line));background:var(--ctl,#0004);color:var(--fink,#fff);border-radius:3px;font:700 11px var(--f-body);cursor:pointer}.bbtab.on{background:var(--arc,var(--accent));color:#111}
 .volbar .vthumb{position:absolute;top:-1px;bottom:-1px;width:4px;margin-left:-2px;background:var(--fg);border-radius:1px;box-shadow:0 0 0 1px #0008}
 .volbar .vlab.l{right:auto;left:5px}
 .volbar .vlab{position:absolute;right:4px;top:0;bottom:0;display:flex;align-items:center;font:600 9px/1 var(--f-mono);color:var(--fg);text-shadow:0 1px 2px #000;pointer-events:none}
@@ -2144,7 +2147,7 @@ function atAllowed(v){/* pitch classes the tuner snaps to */
 defp({id:'autotune',name:'Auto-Tune',kind:'fx',desc:'Pitch correction: snaps a voice to the nearest note of the song’s key. Fast retune gives the hard robotic effect, slow sounds natural.',
   params:[SEL('key','Key',AT_KEYS,'Song key'),SEL('scale','Scale',AT_SCALES,'Song scale'),SEL('range','Voice',Object.keys(AT_RANGE),'Low voice'),
     P('retune','Retune speed',0,400,20,{unit:'ms'}),P('amount','Correction',0,1,1),P('shift','Transpose',-12,12,0,{unit:'st',step:1}),P('mix','Mix',0,1,1),P('out','Output',-12,12,0,{unit:'dB'})],
-  create(ctx,v){const SR=ctx.sampleRate,N=512,sp2=ctx.createScriptProcessor(N,2,2),input=ctx.createGain(),o=ctx.createGain();input.connect(sp2);sp2.connect(o);
+  create(ctx,v){const SR=ctx.sampleRate,N=512,sp2=ctx.createScriptProcessor(N,2,1),input=ctx.createGain(),o=ctx.createGain();input.connect(sp2);sp2.connect(o);
     const RN=16384,MSK=RN-1,ring=new Float32Array(RN),L=Math.round(SR*.03),D=48,DMAX=D+Math.round(L*1.6),DRY=D+(L>>1);let w=0,ratio=1,tgtR=1,since=0,cur=null,allowed=atAllowed(v),aT=0,P=L/2,prevM=null,unv=0,lastRaw=null;
     /* two read taps; each restarts in step with the other (a whole number of pitch periods apart) so they never cancel */
     const tp=[{d:D,s:D},{d:D+(L>>1),s:D}];
@@ -2159,7 +2162,7 @@ defp({id:'autotune',name:'Auto-Tune',kind:'fx',desc:'Pitch correction: snaps a v
     const snap=m=>{let best=null,bd=99;for(let k=Math.floor(m)-7;k<=Math.ceil(m)+7;k++){if(!allowed.includes(((k%12)+12)%12))continue;const d=Math.abs(k-m);if(d<bd){bd=d;best=k}}
       /* hysteresis: stay on the current note unless the singer clearly moves away */
       if(cur!=null&&best!==cur&&Math.abs(m-cur)<bd+.2&&allowed.includes(((cur%12)+12)%12))return cur;return best};
-    sp2.onaudioprocess=ev=>{const ib=ev.inputBuffer,ob=ev.outputBuffer,i0=ib.getChannelData(0),i1=ib.numberOfChannels>1?ib.getChannelData(1):i0,o0=ob.getChannelData(0),o1=ob.getChannelData(1);
+    sp2.onaudioprocess=ev=>{const ib=ev.inputBuffer,ob=ev.outputBuffer,i0=ib.getChannelData(0),i1=ib.numberOfChannels>1?ib.getChannelData(1):i0,o0=ob.getChannelData(0),o1=o0;
       const mix=v.mix,dg=Math.cos(mix*Math.PI/2),wg=Math.sin(mix*Math.PI/2),tau=v.retune/1000,k=tau<=0?1:1-Math.exp(-64/(SR*tau));
       if(++aT%8===0)allowed=atAllowed(v);
       for(let n=0;n<N;n++){ring[w&MSK]=(i0[n]+i1[n])*.5;w++;
@@ -2245,6 +2248,85 @@ Object.assign(PLUGINS.eq8,{presets:{
   'Snare crack':E({_cat:'Drums',o1:1,f1:100,g3:2,f3:200,g4:-3,f4:600,g6:4,f6:5000}),'Hi-hat tame':E({_cat:'Drums',o1:1,f1:300,g6:-3,f6:4000,g7:-2,f7:9000}),
   'Bass tighten':E({_cat:'Bass',o1:1,f1:35,g3:-3,f3:250,q3:1.2,g4:2,f4:800,o8:1,f8:6000}),'Telephone':E({_cat:'Effect',o1:1,f1:400,q1:1.2,g5:6,f5:1500,q5:.8,o8:1,f8:3200,q8:1.2}),
   'Air':E({_cat:'Mix',g7:4,f7:12000}),'Master sparkle':E({_cat:'Mix',o1:1,f1:28,g2:1.5,f2:80,g3:-1.5,f3:300,g7:2,f7:10000}),'Radio':E({_cat:'Effect',o1:1,f1:250,g4:4,f4:1200,q4:.7,o8:1,f8:5000})}})}
+
+/* ================= Beat Bender: draw time and volume curves locked to the beat (half-time, tape stop, stutter, reverse, gates) =================
+   Time curve: height = how far back in time the output reads, as a share of the pattern length (0 = live). A rising line at
+   slope ½ is half speed, slope 1 freezes, slope 2 plays backwards; a jump back to 0 snaps to live again.
+   Volume curve: the level of the processed sound across the pattern. */
+const BB_S=(n,a,b,y0,y1,c)=>{/* staircase helper: n steps between x=a..b, each holding then jumping */const o=[];for(let k=0;k<n;k++){const x0=a+(b-a)*k/n,x1=a+(b-a)*(k+1)/n;o.push([x0,y0+(y1-y0)*k/n,c||0],[x1-1e-4,y0+(y1-y0)*k/n,0])}return o};
+const BB_SAW=(n,a,b,h)=>{const o=[];for(let k=0;k<n;k++){const x0=a+(b-a)*k/n,x1=a+(b-a)*(k+1)/n;o.push([x0,0,0],[x1-1e-4,h,0])}return o};
+const BB_TIME={
+  'Off':[[0,0],[1,0]],
+  'Half speed':[[0,0],[1,.5]],
+  'Half speed · last beat':[[0,0],[.75,0],[1,.125]],
+  'Half-time groove':[[0,0],[.5-1e-4,.25],[.5,0],[1,.25]],
+  'Tape stop':[[0,0,.55],[1,.5]],
+  'Tape stop · last beat':[[0,0],[.75,0,.55],[1,.125]],
+  'Tape stop · last 2 beats':[[0,0],[.5,0,.55],[1,.25]],
+  'Reverse · last beat':[[0,0],[.75,0],[1,.5]],
+  'Reverse · 2nd half':[[0,0],[.5,0],[1,1]],
+  'Backspin · last beat':[[0,0],[.75,0,.5],[1,.5]],
+  'Repeat 1/4':[[0,0],...BB_S(4,0,1,0,.75).slice(1),[1,.75]],
+  'Stutter 1/8 · last beat':[[0,0],[.75-1e-4,0],...BB_S(2,.75,1,0,.125),[1,.125]],
+  'Stutter 1/16 · last beat':[[0,0],[.75-1e-4,0],...BB_S(4,.75,1,0,.1875),[1,.1875]],
+  'Stutter build':[[0,0],[.5-1e-4,0],...BB_S(2,.5,.75,0,.125),...BB_S(4,.75,.875,.25,.4375),...BB_S(4,.875,1,.5,.6875),[1,.6875]],
+  'Glitch 1/16':[[0,0],[.25-1e-4,0],...BB_S(2,.25,.375,0,.0625),[.5-1e-4,0],[.5,0],[.625,0],...BB_S(4,.625,.75,0,.09375),[.875,0],[1,.125]],
+  'Scratch':[[0,0],[.125,.125],[.25,0],[.3125,.125],[.375,0],[.5,0],[.625,.125],[.6875,0],[.75,.0625],[.875,0],[1,0]],
+  'Slow down & catch up':[[0,0],[.5,.125,.4],[.75,.1],[1,0]],
+  'Freeze 2nd beat':[[0,0],[.25,0],[.5,.25],[.5+1e-4,0],[1,0]]};
+const BB_GATE=(pat)=>{const n=pat.length,o=[];for(let k=0;k<n;k++){const v=pat[k]==='x'?1:pat[k]==='-'?.35:0,x0=k/n,x1=(k+1)/n;o.push([x0,v,0],[x1-1e-4,v,0])}o.push([1,pat[0]==='x'?1:0,0]);return o};
+const BB_VOL={
+  'Full':[[0,1],[1,1]],
+  'Gate 1/8':BB_GATE('x.x.x.x.'),'Gate 1/16':BB_GATE('x.x.x.x.x.x.x.x.'),'Trance gate':BB_GATE('x.xx.x.xx.xx.x.x'),'Offbeat chop':BB_GATE('.x.x.x.x'),
+  'Tresillo 3-3-2':BB_GATE('x..x..x.'),'Stutter chop':BB_GATE('xxx.x.xxxx.xx.x.'),
+  'Pump (sidechain)':[0,1,2,3].flatMap(k=>[[k/4,0,0],[k/4+.06,0,-.6],[k/4+.2499,1,0]]).concat([[1,0]]),
+  'Soft pump':[0,1,2,3].flatMap(k=>[[k/4,.35,-.5],[k/4+.2499,1,0]]).concat([[1,.35]]),
+  'Fade in':[[0,0,.4],[1,1]],'Fade out':[[0,1,-.4],[1,0]],'Swell every beat':[0,1,2,3].flatMap(k=>[[k/4,.15,.5],[k/4+.2499,1,0]]).concat([[1,.15]]),
+  'Mute last beat':[[0,1],[.75-1e-4,1],[.75,0],[1,0]],'Dropout 2nd half':[[0,1],[.5-1e-4,1],[.5,0],[1,0]]};
+const BB_LEN={'1 beat':1,'2 beats':2,'1 bar':4,'2 bars':8,'4 bars':16};
+function bbParse(s,def){try{const a=JSON.parse(s);if(Array.isArray(a)&&a.length>=2)return a}catch(e){}return def}
+function bbPts(v,kind){const name=v[kind==='t'?'tpat':'vpat'],lib=kind==='t'?BB_TIME:BB_VOL;return name==='Custom'?bbParse(v[kind==='t'?'tcus':'vcus'],kind==='t'?BB_TIME.Off:BB_VOL.Full):(lib[name]||(kind==='t'?BB_TIME.Off:BB_VOL.Full))}
+const bbShape=(u,c)=>{if(!c)return u;const k=c*6;return(Math.exp(k*u)-1)/(Math.exp(k)-1)};
+/* value of a curve at x (0..1): points sorted by x, each with the bend of the segment that leaves it */
+function bbEval(p,x){if(x<=p[0][0])return p[0][1];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];if(x<b[0]||i===p.length-2){const w=b[0]-a[0];if(w<=1e-9)return b[1];return a[1]+(b[1]-a[1])*bbShape(clamp((x-a[0])/w,0,1),a[2]||0)}}return p[p.length-1][1]}
+defp({id:'bender',name:'Beat Bender',kind:'fx',tempoFx:true,desc:'Bend time and volume along curves locked to the beat: half-time, tape stops, stutters, reverses, gates and pumps. Pick a pattern or draw your own.',
+  params:[SEL('tpat','Time pattern',[...Object.keys(BB_TIME),'Custom'],'Off'),SEL('vpat','Volume pattern',[...Object.keys(BB_VOL),'Custom'],'Full'),SEL('len','Pattern length',Object.keys(BB_LEN),'1 bar'),
+    SEL('tcus','Custom time curve',()=>[],''),SEL('vcus','Custom volume curve',()=>[],''),P('mix','Mix',0,1,1),P('smooth','Smooth',0,1,.3),P('out','Output',-12,12,0,{unit:'dB'})],
+  create(ctx,v){const SR=ctx.sampleRate,N=512,sp2=ctx.createScriptProcessor(N,2,2),input=ctx.createGain(),o=ctx.createGain(),spl=ctx.createChannelSplitter(2),mrg=ctx.createChannelMerger(2);
+    input.connect(spl);spl.connect(mrg,0,0);spl.connect(mrg,1,1);mrg.connect(sp2);sp2.connect(o);
+    const RN=1<<19,MSK=RN-1,rL=new Float32Array(RN),rR=new Float32Array(RN);let w=0,tp=bbPts(v,'t'),vp=bbPts(v,'v'),A=[],g=1,prev=null,xf=0,old=0,frames=0;
+    const XF=Math.round(SR*.004),st={x:-1,d:0,g:1,on:false};
+    const anchorAt=t=>{for(let i=A.length-1;i>=0;i--){const a=A[i];if(t>=a.t0-1e-4&&t<a.t1+.25)return a}return null};
+    const rd=(buf,pos)=>{const f=Math.floor(pos),fr=pos-f;return buf[f&MSK]*(1-fr)+buf[(f+1)&MSK]*fr};
+    sp2.onaudioprocess=ev=>{const ib=ev.inputBuffer,ob=ev.outputBuffer,iL=ib.getChannelData(0),oL=ob.getChannelData(0),oR=ob.getChannelData(1);let iR=ib.getChannelData(1),mono=true;for(let i=0;i<N;i++)if(iR[i]!==0){mono=false;break}
+      /* mono in: process it as mono and match the level the panner gives a mono sound */if(mono)iR=iL;const MK=mono?Math.SQRT1_2:1;
+      const t0=ev.playbackTime||frames/SR;frames+=N;const Lb=BB_LEN[v.len]||4,mix=v.mix,sm=v.smooth,gk=1-Math.exp(-1/(SR*(.0006+sm*.008)));let a=anchorAt(t0);st.on=!!a;
+      for(let n=0;n<N;n++){rL[w&MSK]=iL[n];rR[w&MSK]=iR[n];w++;
+        let d=0,tg=1;if(a){const tm=t0+n/SR;if(tm>=a.t1){a=anchorAt(tm)||a}const b=a.b0+(tm-a.t0)/a.spb,x=((b%Lb)+Lb)%Lb/Lb;d=bbEval(tp,x)*Lb*a.spb*SR;tg=bbEval(vp,x);if(n===0){st.x=x;st.d=d}}
+        d=Math.min(d,RN-N*4);let pos=w-1-d;
+        /* a jump in the read position gets a short crossfade so it never clicks */
+        if(prev!==null&&Math.abs(pos-(prev+1))>2){old=prev+1;xf=XF}prev=pos;
+        let yl=rd(rL,pos),yr=rd(rR,pos);if(xf>0){const k=xf/XF;yl=yl*(1-k)+rd(rL,old)*k;yr=yr*(1-k)+rd(rR,old)*k;old++;xf--}
+        g+=(tg-g)*gk;const dl=iL[n],dr=iR[n];oL[n]=(dl*(1-mix)+yl*g*mix)*MK;oR[n]=(dr*(1-mix)+yr*g*mix)*MK}
+      st.g=g;const now=t0-1;A=A.filter(x=>x.t1>now)};
+    const set=(id,x)=>{v[id]=x;if(id==='out')sp(ctx,o.gain,dbToGain(x));if(id==='tpat'||id==='tcus')tp=bbPts(v,'t');if(id==='vpat'||id==='vcus')vp=bbPts(v,'v')};for(const k in v)set(k,v[k]);
+    return{input,output:o,set,st,latency:2*N/SR,
+      schedule(b0,b1,tt,spb,fresh){if(fresh)A=[];A.push({b0,b1,t0:tt(b0),t1:tt(b1),spb});if(A.length>64)A.splice(0,A.length-64)},
+      reset(){A=[];prev=null;xf=0},dispose(){sp2.onaudioprocess=null;try{sp2.disconnect()}catch(e){}}}}});
+Object.assign(PLUGINS.bender,{presets:{
+  'Half-time':{_cat:'Time',tpat:'Half speed',vpat:'Full',len:'1 bar'},'Half-time groove':{_cat:'Time',tpat:'Half-time groove',vpat:'Full',len:'1 bar'},
+  'Half speed end of bar':{_cat:'Time',tpat:'Half speed · last beat',vpat:'Full',len:'1 bar'},'Tape stop':{_cat:'Time',tpat:'Tape stop',vpat:'Fade out',len:'1 bar'},
+  'Tape stop end of bar':{_cat:'Time',tpat:'Tape stop · last beat',vpat:'Full',len:'1 bar'},'Tape stop every 2 bars':{_cat:'Time',tpat:'Tape stop · last 2 beats',vpat:'Full',len:'2 bars'},
+  'Reverse fill':{_cat:'Time',tpat:'Reverse · last beat',vpat:'Full',len:'1 bar'},'Reverse 2nd half':{_cat:'Time',tpat:'Reverse · 2nd half',vpat:'Full',len:'2 bars'},
+  'Backspin fill':{_cat:'Time',tpat:'Backspin · last beat',vpat:'Full',len:'2 bars'},'Repeat beats':{_cat:'Stutter',tpat:'Repeat 1/4',vpat:'Full',len:'1 bar'},
+  'Stutter 1/8 fill':{_cat:'Stutter',tpat:'Stutter 1/8 · last beat',vpat:'Full',len:'1 bar'},'Stutter 1/16 fill':{_cat:'Stutter',tpat:'Stutter 1/16 · last beat',vpat:'Full',len:'1 bar'},
+  'Stutter build':{_cat:'Stutter',tpat:'Stutter build',vpat:'Full',len:'2 bars'},'Glitch':{_cat:'Stutter',tpat:'Glitch 1/16',vpat:'Stutter chop',len:'1 bar'},
+  'Scratch':{_cat:'Time',tpat:'Scratch',vpat:'Full',len:'1 bar'},'Freeze':{_cat:'Time',tpat:'Freeze 2nd beat',vpat:'Full',len:'1 bar'},
+  'Trance gate':{_cat:'Volume',tpat:'Off',vpat:'Trance gate',len:'1 bar'},'Gate 1/8':{_cat:'Volume',tpat:'Off',vpat:'Gate 1/8',len:'1 bar'},'Gate 1/16':{_cat:'Volume',tpat:'Off',vpat:'Gate 1/16',len:'1 bar'},
+  'Sidechain pump':{_cat:'Volume',tpat:'Off',vpat:'Pump (sidechain)',len:'1 bar'},'Soft pump':{_cat:'Volume',tpat:'Off',vpat:'Soft pump',len:'1 bar'},
+  'Tresillo chop':{_cat:'Volume',tpat:'Off',vpat:'Tresillo 3-3-2',len:'1 bar'},'Offbeat chop':{_cat:'Volume',tpat:'Off',vpat:'Offbeat chop',len:'1 bar'},
+  'Drop out':{_cat:'Volume',tpat:'Off',vpat:'Dropout 2nd half',len:'2 bars'},'Riser swell':{_cat:'Volume',tpat:'Off',vpat:'Fade in',len:'4 bars'},
+  'Half-time + pump':{_cat:'Combo',tpat:'Half speed',vpat:'Pump (sidechain)',len:'1 bar'},'Lo-fi slowdown':{_cat:'Combo',tpat:'Slow down & catch up',vpat:'Soft pump',len:'1 bar'}}});
 
 /* ---------- Timeshift: tempo-synced half speed / tape stop / stutter / gate (Gross Beat style) ---------- */
 const TF_MODES=['Half speed','Tape stop','Stutter 1/4','Stutter 1/8','Stutter 1/16','Gate 1/8','Gate 1/16','Off'];
@@ -2604,7 +2686,7 @@ function scheduleRange(eng,b0,b1,t0,spb,fresh,opt={}){
     if(isFrozen(t)){scheduleClip(eng,{id:t.id,type:'audio'},{id:'frz',start:0,length:t.frozen.len,sample:t.frozen.sample,offset:0,gain:1},b0,b1,tt,spb,fresh,limit);continue}
     for(const c of t.clips)scheduleClip(eng,t,c,b0,b1,tt,spb,fresh,limit)}
   /* tempo-synced effects (Timeshift) schedule their own moves for this range */
-  for(const t of S.tracks){const n=eng.nodes.get(t.id);if(!n)continue;for(const f of t.fx){if(f.bypass)continue;const i=n.fxMap.get(f.uid);if(i&&i.def&&i.def.tempoFx)i.schedule(b0,b1,tt,spb,fresh)}}
+  for(const t of S.tracks){if(eng===engine&&SES.override.has(t.id))continue;const n=eng.nodes.get(t.id);if(!n)continue;for(const f of t.fx){if(f.bypass)continue;const i=n.fxMap.get(f.uid);if(i&&i.def&&i.def.tempoFx)i.schedule(b0,b1,tt,spb,fresh)}}
 }
 /* global swing: delays every off-beat 16th by up to half a 16th */
 function swingOff(b){const sw=S.swing||0;if(!sw)return 0;const q=b*4;return Math.abs(q-Math.round(q))<1e-6&&Math.round(q)%2!==0?sw*.125:0}
@@ -2694,7 +2776,8 @@ function scheduleSession(eng,b0,b1,t0,spb,fresh){if(!SES.segs.size)return;const 
     for(let i=a.length-1;i>=0;i--)if(a[i].end<=b0-1e-9)a.splice(i,1);
     for(const s of a){if(s.start>=b1||s.end<=b0)continue;const c=s.clip,L=slotLoop(c);if(!(L>0))continue;
       const k=Math.max(0,Math.floor((b0-s.start)/L+1e-9)),st=s.start+k*L;const vc={...c,start:st,length:s.end===Infinity?Infinity:s.end-st,loopLen:L};
-      scheduleClip(eng,t,vc,b0,b1,tt,spb,fresh&&st<b0,s.end)}}}finally{eng._sess=false}}
+      scheduleClip(eng,t,vc,b0,b1,tt,spb,fresh&&st<b0,s.end)}}
+    for(const t of S.tracks){if(!SES.override.has(t.id))continue;const n=eng.nodes.get(t.id);if(!n)continue;for(const f of t.fx){if(f.bypass)continue;const i=n.fxMap.get(f.uid);if(i&&i.def&&i.def.tempoFx)i.schedule(b0,b1,tt,spb,fresh)}}}finally{eng._sess=false}}
 
 /* ---- session editing ---- */
 function selectSlot(tid,sid){SSEL.tid=tid;SSEL.sid=sid;const t=trackById(tid),c=slotOf(t,sid);S.sel.track=tid;if(c){S.sel.slot={tid,sid};S.sel.clip=null;CSEL.clear();paintClipSel()}else S.sel.slot=null;
@@ -4370,6 +4453,56 @@ Object.assign(UI,{
 Object.assign(HW_FORM,{autotune:'screen',vocoder:'rack',eq8:'screen'});
 for(const k of['autotune','vocoder','eq8'])Object.assign(PLUGINS[k],UI[k]);
 
+/* ---- Beat Bender editor: pattern lists, time/volume tabs, a curve you drag ---- */
+WIDGETS.bender=function(B,it,used){['tpat','vpat','len','tcus','vcus'].forEach(id=>used.add(id));let tab='t';
+  const cv=h('canvas',{class:'bbcv','aria-hidden':'true'}),area=h('div',{class:'bbw',title:'Drag a point · double-click to add or remove one · Alt-drag a line to bend it · right-click for more'},cv);
+  const v=()=>currentVals(B.d,B.spec),pts=()=>bbPts(v(),tab),Lb=()=>BB_LEN[v().len]||4;
+  const commitPts=p=>{p.sort((a,b)=>a[0]-b[0]);p[0][0]=0;p[p.length-1][0]=1;p.forEach(q=>{q[0]=Math.round(q[0]*1e4)/1e4;q[1]=Math.round(clamp(q[1],0,1)*1e4)/1e4;if(q[2])q[2]=Math.round(q[2]*100)/100});
+    B.set(tab==='t'?'tcus':'vcus',JSON.stringify(p));if(v()[tab==='t'?'tpat':'vpat']!=='Custom'){B.set(tab==='t'?'tpat':'vpat','Custom');lists()}draw()};
+  const geo=()=>({W:area.clientWidth||600,H:area.clientHeight||180,pad:10});
+  const X=(x,G)=>G.pad+x*(G.W-2*G.pad),Y=(y,G)=>G.H-G.pad-y*(G.H-2*G.pad);
+  const draw=()=>{const G=geo(),g=sizeCanvas(cv,G.W,G.H);cv.style.width='';cv.style.height='';g.clearRect(0,0,G.W,G.H);const ink=cssVar(area,'--fink')||'#fff',A=cssVar(area,'--arc')||'#ff8a3d',L=Lb();
+    g.strokeStyle=ink;g.lineWidth=1;const steps=L*4;for(let k=0;k<=steps;k++){const x=X(k/steps,G);g.globalAlpha=k%4===0?.22:.07;g.beginPath();g.moveTo(x,G.pad);g.lineTo(x,G.H-G.pad);g.stroke()}
+    g.globalAlpha=.5;g.fillStyle=ink;g.font=`600 9px ${CSSV.mono}`;for(let k=0;k<L;k++)g.fillText(L>4?String(Math.floor(k/4)+1)+'.'+(k%4+1):String(k+1),X(k/L,G)+3,G.H-2);
+    if(tab==='t'){for(const[y,l]of[[.5,'½ back'],[1,'1 pattern back']]){g.globalAlpha=.12;g.beginPath();g.moveTo(G.pad,Y(y,G));g.lineTo(G.W-G.pad,Y(y,G));g.stroke();g.globalAlpha=.45;g.fillText(l,G.pad+2,Y(y,G)+10)}}
+    else{g.globalAlpha=.45;g.fillText('100%',G.pad+2,Y(1,G)+10)}
+    /* the other curve, faint, for reference */
+    const other=bbPts(v(),tab==='t'?'v':'t');g.globalAlpha=.18;g.strokeStyle=ink;g.beginPath();for(let i=0;i<=200;i++){const x=i/200,y=bbEval(other,x);i?g.lineTo(X(x,G),Y(y,G)):g.moveTo(X(x,G),Y(y,G))}g.stroke();
+    const p=pts();g.globalAlpha=1;g.beginPath();g.moveTo(X(0,G),Y(0,G));for(let i=0;i<=400;i++){const x=i/400;g.lineTo(X(x,G),Y(bbEval(p,x),G))}g.lineTo(X(1,G),Y(0,G));g.closePath();g.fillStyle=A;g.globalAlpha=.16;g.fill();
+    g.globalAlpha=1;g.strokeStyle=A;g.lineWidth=2;g.beginPath();for(let i=0;i<=400;i++){const x=i/400,y=bbEval(p,x);i?g.lineTo(X(x,G),Y(y,G)):g.moveTo(X(x,G),Y(y,G))}g.stroke();
+    for(const q of p){g.beginPath();g.arc(X(q[0],G),Y(q[1],G),4,0,7);g.fillStyle=ink;g.fill()}
+    const st=fxInst(B)?.st;if(st&&st.on&&st.x>=0){const x=X(st.x,G);g.fillStyle=ink;g.globalAlpha=.7;g.fillRect(x,G.pad,1.5,G.H-2*G.pad);g.globalAlpha=1}};
+  ANIMS.add({el:cv,fn:()=>{const st=fxInst(B)?.st;if(st&&st.on)draw()}});
+  const near=(e)=>{const G=geo(),r=area.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,p=pts();let bi=-1,bd=10;p.forEach((q,i)=>{const d=Math.hypot(X(q[0],G)-mx,Y(q[1],G)-my);if(d<bd){bd=d;bi=i}});
+    return{G,mx,my,p,bi,x:clamp((mx-G.pad)/(G.W-2*G.pad),0,1),y:clamp((G.H-G.pad-my)/(G.H-2*G.pad),0,1)}};
+  const snapX=(x,e)=>{if(e.shiftKey)return x;const n=Lb()*4*(tab==='v'?2:2);return Math.round(x*n)/n};
+  area.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const s=near(e);let p=s.p.map(q=>[...q]);
+    if(s.bi<0&&!e.altKey)return;pushUndo();area.setPointerCapture(e.pointerId);
+    let seg=-1,c0=0,y0=e.clientY;if(s.bi<0&&e.altKey){for(let i=0;i<p.length-1;i++)if(s.x>=p[i][0]&&s.x<=p[i+1][0]){seg=i;c0=p[i][2]||0}if(seg<0)return}
+    const idx=s.bi,lo=idx>0?p[idx-1][0]:0,hi=idx<p.length-1?p[idx+1][0]:1;
+    const mv=ev=>{if(seg>=0){p[seg][2]=clamp(c0+(y0-ev.clientY)/80,-1,1);commitPts(p.map(q=>[...q]));return}const n=near(ev);let x=idx===0?0:idx===p.length-1?1:clamp(snapX(n.x,ev),lo,hi);p[idx][0]=x;p[idx][1]=tab==='v'&&!ev.shiftKey&&Math.abs(n.y-1)<.04?1:n.y;commitPts(p.map(q=>[...q]))};
+    const up=()=>{area.removeEventListener('pointermove',mv);area.removeEventListener('pointerup',up);area.removeEventListener('pointercancel',up)};
+    area.addEventListener('pointermove',mv);area.addEventListener('pointerup',up);area.addEventListener('pointercancel',up)});
+  area.addEventListener('dblclick',e=>{const s=near(e),p=s.p.map(q=>[...q]);pushUndo();if(s.bi>0&&s.bi<p.length-1)p.splice(s.bi,1);else if(s.bi<0)p.push([snapX(s.x,e),s.y,0]);else return;commitPts(p)});
+  area.addEventListener('contextmenu',e=>{e.preventDefault();const s=near(e),p=s.p.map(q=>[...q]),x=snapX(s.x,e);
+    showMenu(e.clientX,e.clientY,[{head:tab==='t'?'Time curve':'Volume curve'},
+      s.bi>0&&s.bi<p.length-1?{label:'Delete point',fn:()=>{pushUndo();p.splice(s.bi,1);commitPts(p)}}:null,
+      s.bi<0?{label:'Add a point here',fn:()=>{pushUndo();p.push([x,s.y,0]);commitPts(p)}}:null,
+      {label:tab==='t'?'Snap back to live here':'Cut to silence here',fn:()=>{pushUndo();const y=bbEval(p,x);p.push([x-1e-4,y,0],[x,tab==='t'?0:0,0]);commitPts(p)}},
+      s.bi>=0?{label:'Straighten this line',fn:()=>{pushUndo();p[s.bi][2]=0;commitPts(p)}}:null,{sep:1},
+      {label:'Flatten whole curve',fn:()=>{pushUndo();commitPts(tab==='t'?[[0,0],[1,0]]:[[0,1],[1,1]])}},
+      {label:'Mirror (left ↔ right)',fn:()=>{pushUndo();commitPts(p.map(q=>[1-q[0],q[1],0]))}}])});
+  const tabs=h('div',{class:'bbtabs',role:'tablist'}),tl=h('select',{class:'sel','aria-label':'Time pattern'}),vl=h('select',{class:'sel','aria-label':'Volume pattern'}),ln=h('select',{class:'sel','aria-label':'Pattern length'},...Object.keys(BB_LEN).map(k=>h('option',{value:k},k)));
+  const lists=()=>{const V=v();tl.replaceChildren(...[...Object.keys(BB_TIME),'Custom'].map(k=>h('option',{value:k},k==='Custom'?'Your curve':k)));tl.value=V.tpat;vl.replaceChildren(...[...Object.keys(BB_VOL),'Custom'].map(k=>h('option',{value:k},k==='Custom'?'Your curve':k)));vl.value=V.vpat;ln.value=V.len;
+    tabs.replaceChildren(...[['t','Time'],['v','Volume']].map(([k,l])=>h('button',{class:'bbtab'+(tab===k?' on':''),role:'tab','aria-selected':String(tab===k),onclick:()=>{tab=k;lists();draw()}},l)))};
+  tl.onchange=()=>{pushUndo();B.set('tpat',tl.value);tab='t';lists();draw()};vl.onchange=()=>{pushUndo();B.set('vpat',vl.value);tab='v';lists();draw()};ln.onchange=()=>{pushUndo();B.set('len',ln.value);draw()};
+  lists();B.redraws.push(()=>{lists();draw()});new ResizeObserver(draw).observe(area);
+  return h('div',{class:'pctl bbwrap'},h('div',{class:'bbtop'},tabs,h('label',{},h('span',{class:'lbl-k'},'Time'),tl),h('label',{},h('span',{class:'lbl-k'},'Volume'),vl),h('label',{},h('span',{class:'lbl-k'},'Length'),ln)),area)};
+Object.assign(LOOKS,{bender:{face:'linear-gradient(180deg,#26150c,#160c07)',fink:'#ffe9d6',fdim:'#c49777',fline:'#4a2a17',arc:'#ff8a3d',track:'#120804',cap:'#3a2112',ptr:'#ffe9d6',hdr:'#180c05',hdrInk:'#ff8a3d',ctl:'#120804',disp:'#0c0603'}});
+Object.assign(BRAND,{bender:{font:"'Bungee',sans-serif",tag:'Time & volume shaper'}});
+Object.assign(UI,{bender:{knob:'cap',ui:[{cls:'full',items:[{type:'bender'}]},{title:'Output',items:[{type:'knobs',ids:['mix','smooth','out'],labels:{smooth:'Smooth'}}]}]}});
+Object.assign(HW_FORM,{bender:'screen'});Object.assign(PLUGINS.bender,UI.bender);
+
 /* ---- devices ---- */
 function renderDevices(body,t=selTrack(),inWin=false){
   if(!t){body.append(empty('No track selected','Select a track to see its instrument and effects.'));return}
@@ -5102,7 +5235,7 @@ function ccList(){const m=S.cc||{},ks=Object.keys(m);if(!ks.length)return[{sep:1
   return[{sep:1},{head:'Controller mappings (click to remove)'},...ks.map(k=>{const t=trackById(m[k].tid),info=t&&autoParam(t,m[k].key);return{label:`${ccName(k)} → ${t?t.name:'missing track'} · ${info?info.label:m[k].key}`,fn:()=>{delete S.cc[k];touch();toast('MIDI mapping removed')}}}),{label:'Remove all mappings',fn:()=>{S.cc={};touch();toast('All MIDI mappings removed')}}]}
 
 /* ---------- updates: the hosted copy checks version.json and offers a one-click update ---------- */
-const APP_VERSION=35;const UPD={latest:0,notes:''};
+const APP_VERSION=36;const UPD={latest:0,notes:''};
 const canUpdate=()=>!inClaude()&&/^https?:$/.test(location.protocol);
 async function checkUpdate(manual){if(!canUpdate()){if(manual)toast('This copy always opens the newest version');return}
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();UPD.latest=+j.version||0;UPD.notes=j.notes||'';renderUpdBtn();

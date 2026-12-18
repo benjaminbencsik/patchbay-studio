@@ -3643,7 +3643,7 @@ function renderPR(body,t,c,slot){if(!S.scale)S.scale={root:0,mode:'Off'};const d
   const nm=h('input',{class:'nm',value:c.name||'','aria-label':'Clip name'});nm.onchange=()=>{pushUndo();c.name=nm.value;refreshClip(c);touch()};
   const gs=h('select',{class:'sel','aria-label':'Grid'},...[['1','1/4'],['0.5','1/8'],['0.25','1/16'],['0.125','1/32']].map(([v,l])=>h('option',{value:v},l)));gs.value=String(PR.snap);gs.onchange=()=>{PR.snap=+gs.value;drawPR()};
   const bar=h('div',{class:'edbar'},nm,h('label',{},h('span',{class:'lbl-k'},'Loop'),lenSelect(c)),h('label',{},h('span',{class:'lbl-k'},'Grid'),gs),
-    patternSelect(t.inst&&t.inst.type==='drums','Fill from pattern…',pt=>fillClip(pt,t,c)),
+    patternSelect(t.inst&&t.inst.type==='drums','Fill from pattern…',pt=>fillPattern(pt,t,c),PREFS.fillHi===false?'Fill this clip with a pattern (setting in View menu)':'Replace the highlighted track’s clip with a pattern (setting in View menu)'),
     h('button',{class:'btn',title:'Quantize selected notes, or all (Ctrl+U)',onclick:prQuantize},'Quantize'),
     h('button',{class:'btn',title:'Duplicate loop (Ctrl+Shift+D): copy the notes into the next bars and double the loop',onclick:prDupLoop},'×2'),
     h('button',{class:'btn menubtn',title:'Groove: humanize, swing or straighten the selected notes (or all)',onclick:e=>grooveMenu(e.currentTarget)},'Groove',h('span',{'aria-hidden':'true'},' ▾')),
@@ -3685,14 +3685,16 @@ function renderPR(body,t,c,slot){if(!S.scale)S.scale={root:0,mode:'Off'};const d
       mv=ev=>paint(local(ev).x/PR.bz);up=()=>{off();afterNotes()};
       grid.addEventListener('pointermove',mv);grid.addEventListener('pointerup',up);grid.addEventListener('pointercancel',up);return}
     if(!hit){ /* marquee selection */
-      if(!e.shiftKey&&!(e.ctrlKey||e.metaKey))PR.sel.clear();const base=new Set(PR.sel);PR.marq={x0:x,y0:y,x1:x,y1:y};drawPR();
+      if(!e.shiftKey&&!(e.ctrlKey||e.metaKey))PR.sel.clear();const base=new Set(PR.sel);PR.marq={x0:x,y0:y,x1:x,y1:y};PR.range=null;drawPR();
       if(!PR.hinted&&!c.notes.length){PR.hinted=true;toast('Double-click to add a note, or press B for Draw mode')}
       mv=ev=>{const L=local(ev);Object.assign(PR.marq,{x1:L.x,y1:L.y});const[x0,x1]=[Math.min(PR.marq.x0,L.x),Math.max(PR.marq.x0,L.x)],[y0,y1]=[Math.min(PR.marq.y0,L.y),Math.max(PR.marq.y0,L.y)];
         PR.sel=new Set(base);for(const n of c.notes){if(n.s>=c.length||!rowOf.has(n.p))continue;const nx0=n.s*PR.bz,nx1=(n.s+n.l)*PR.bz,ny=rowOf.get(n.p)*PR.rowH;if(nx1>x0&&nx0<x1&&ny+PR.rowH>y0&&ny<y1)PR.sel.add(n)}drawPR()};
-      up=()=>{off();PR.marq=null;drawPR()};
+      up=()=>{off();const m=PR.marq;PR.marq=null;
+        /* remember the dragged range: Ctrl+D puts the copy right where the drag ended, like Ableton */
+        if(m&&Math.abs(m.x1-m.x0)>6&&PR.sel.size){const a=Math.max(0,Math.floor(Math.min(m.x0,m.x1)/PR.bz/PR.snap+1e-6)*PR.snap),b=Math.ceil(Math.max(m.x0,m.x1)/PR.bz/PR.snap-1e-6)*PR.snap;if(b>a)PR.range={a,b,c}}drawPR()};
       grid.addEventListener('pointermove',mv);grid.addEventListener('pointerup',up);grid.addEventListener('pointercancel',up);return}
-    if(e.shiftKey){PR.sel.has(hit)?PR.sel.delete(hit):PR.sel.add(hit);drawPR();off();return}
-    const wasSel=PR.sel.has(hit);if(!wasSel){PR.sel.clear();PR.sel.add(hit)}
+    if(e.shiftKey){PR.sel.has(hit)?PR.sel.delete(hit):PR.sel.add(hit);PR.range=null;drawPR();off();return}
+    const wasSel=PR.sel.has(hit);if(!wasSel)PR.range=null;if(!wasSel){PR.sel.clear();PR.sel.add(hit)}
     const mode=(e.ctrlKey||e.metaKey)?'vel':((hit.s+hit.l)*PR.bz-x<7?'resize':'move'),copy=e.altKey&&mode==='move';
     const orig=[...PR.sel].map(n=>({n,s:n.s,l:n.l,i:rowOf.get(n.p)??0,v:n.v??.8})),hi=orig.find(o=>o.n===hit),ri0=Math.floor(y/PR.rowH);let started=false;
     previewNote(t,hit.p);drawPR();
@@ -3757,8 +3759,12 @@ function prCut(){if(prCopy(true)){const a=Math.min(...prSelList().map(n=>n.s));p
 function prPaste(){if(!PR.cur)return;if(!CLIPBOARD||CLIPBOARD.kind!=='notes'){if(CLIPBOARD&&CLIPBOARD.kind==='clips')return pasteClips();return toast('Nothing to paste: copy notes first')}
   const c=PR.cur.c,inC=T.pos>c.start&&T.pos<c.start+c.length&&!PR.cursorSet;const at=PR.cursor??0;pushUndo();
   const add=CLIPBOARD.notes.map(n=>({...n,s:at+n.s}));const end=Math.max(...add.map(n=>n.s+n.l));growLoop(c,end);c.notes.push(...add);PR.sel=new Set(add);PR.cursor=at+CLIPBOARD.span;commit()}
-function prDuplicate(){const ns=prSelList();if(!ns.length)return toast('Select notes to duplicate');const c=PR.cur.c,a=Math.min(...ns.map(n=>n.s)),b=Math.max(...ns.map(n=>n.s+n.l)),off=Math.ceil((b-a)/PR.snap-1e-9)*PR.snap;pushUndo();
-  const add=ns.map(n=>({...n,s:n.s+off}));growLoop(c,Math.max(...add.map(n=>n.s+n.l)));c.notes.push(...add);PR.sel=new Set(add);commit()}
+function prDuplicate(){const ns=prSelList();if(!ns.length)return toast('Select notes to duplicate');const c=PR.cur.c,a=Math.min(...ns.map(n=>n.s)),b=Math.max(...ns.map(n=>n.s+n.l));
+  /* with a dragged range, the copy lands right after where the drag ended (empty space in the range included); otherwise right after the notes */
+  const R=PR.range&&PR.range.c===c?PR.range:null,useR=R&&a>=R.a-1e-6&&a<R.b,off=useR?R.b-R.a:Math.ceil((b-a)/PR.snap-1e-9)*PR.snap;pushUndo();
+  const add=ns.map(n=>({...n,s:n.s+off}));growLoop(c,Math.max(...add.map(n=>n.s+n.l),useR?R.b+off:0));c.notes.push(...add);PR.sel=new Set(add);
+  if(useR)PR.range={a:R.b,b:R.b+off,c};commit();if(useR)toast(`Duplicated to ${fmtBeatPos(R.b)}: press Ctrl+D again to keep going`)}
+function fmtBeatPos(b){return`bar ${Math.floor(b/4)+1} beat ${Math.floor(b%4)+1}`+(b%1>1e-6?`.${Math.round((b%1)*4)+1}`:'')}
 function prQuantize(){if(!PR.cur)return;const ns=prSelList().length?prSelList():PR.cur.c.notes;if(!ns.length)return;pushUndo();ns.forEach(n=>n.s=Math.round(n.s/PR.snap)*PR.snap);afterNotes();toast(`Quantized ${ns.length} note${ns.length>1?'s':''} to ${GRID_NAMES[PR.snap]}`)}
 function prMute(){const ns=prSelList();if(!ns.length)return;pushUndo();const to=!ns.every(n=>n.m);ns.forEach(n=>{if(to)n.m=1;else delete n.m});afterNotes();toast(to?'Notes deactivated':'Notes active again')}
 function prArrow(key,shift){const ns=prSelList();if(!ns.length)return;const{c,rows}=PR.cur,rowOf=new Map(rows.map((r,i)=>[r.p,i]));pushUndo();
@@ -3791,6 +3797,7 @@ function drawPR(){
     if(sel){g.strokeStyle=col.fg;g.lineWidth=1.5;g.strokeRect(x+1.25,y+1.75,w-1.5,rh-3.5)}
     g.fillStyle=col.ink;g.fillRect(x+w-2.5,y+3,1.5,rh-6)}
   const cx=Math.round(PR.cursor*PR.bz);if(PR.cursor>0&&PR.cursor<span+4){g.fillStyle=col.cue||col.accent;g.globalAlpha=.6;g.fillRect(cx,0,1,H);g.globalAlpha=1}
+  if(PR.range&&PR.range.c===PR.cur.c&&!PR.marq){const x0=PR.range.a*PR.bz,x1=PR.range.b*PR.bz;g.fillStyle=col.accent;g.globalAlpha=.07;g.fillRect(x0,0,x1-x0,H);g.globalAlpha=.6;g.fillRect(x0,0,1,H);g.fillRect(x1-1,0,1,H);g.globalAlpha=1}
   if(PR.marq){const m=PR.marq,x0=Math.min(m.x0,m.x1),y0=Math.min(m.y0,m.y1);g.fillStyle=col.fg;g.globalAlpha=.08;g.fillRect(x0,y0,Math.abs(m.x1-m.x0),Math.abs(m.y1-m.y0));g.globalAlpha=.7;g.strokeStyle=col.fg;g.lineWidth=1;g.setLineDash([4,3]);g.strokeRect(x0+.5,y0+.5,Math.abs(m.x1-m.x0),Math.abs(m.y1-m.y0));g.setLineDash([]);g.globalAlpha=1}
 }
 function previewNote(t,p){if(ctx.state!=='running')ctx.resume();const n=engine.nodes.get(t.id);if(!n||!n.inst)return;const now=ctx.currentTime;n.inst.noteOn(p,.8,now);n.inst.noteOff(p,now+.3);noteBus(t.id,p,.8,now,.3)}
@@ -4646,12 +4653,23 @@ PROGS.forEach(([n,rn,ch,sg])=>PATS.push({cat:'Chords',name:n,sub:rn,kind:'chords
 PROGS.forEach(([n,rn,ch])=>PATS.push({cat:'Arps',name:n+' arp',sub:rn,kind:'arp',sugg:{type:'spectra',preset:'Future Pluck'},trackName:'Arp',get:()=>arpPat(ch,60)}));
 MELODIES.forEach(([n,sg,len,ns])=>PATS.push({cat:'Melodies',name:n,sub:`${PLUGINS[sg.type].name} · ${sg.preset}`,kind:'mel',sugg:sg,trackName:'Lead',get:()=>shiftPat({len,notes:ns.map(([s,l,o])=>({p:o,s,l,v:.8}))},72)}));
 function suggInst(sg){const d=PLUGINS[sg.type];return{type:sg.type,params:presetParams(d,d.presets&&d.presets[sg.preset]?sg.preset:'__init'),preset:sg.preset}}
-function patternSelect(isDrums,placeholder,onPick){
+function patternSelect(isDrums,placeholder,onPick,tip){
   const cats=isDrums?['Drums']:['Bass','Chords','Arps','Melodies'];
-  const s=h('select',{class:'sel','aria-label':placeholder,style:'max-width:230px'},h('option',{value:''},placeholder),
+  const s=h('select',{class:'sel','aria-label':placeholder,style:'max-width:230px',...(tip?{title:tip}:{})},h('option',{value:''},placeholder),
     ...cats.map(c=>h('optgroup',{label:c},...PATS.map((p,i)=>[p,i]).filter(([p])=>p.cat===c).map(([p,i])=>h('option',{value:i},`${p.name} — ${p.sub}`)))));
   s.onchange=()=>{if(s.value==='')return;const pt=PATS[+s.value];s.value='';onPick(pt)};return s;
 }
+/* Fill from pattern. With the setting on (default) it replaces the highlighted track's clip: its selected clips, or the clip at the
+   playhead, or a new clip there; the clip keeps its length and the pattern loops through it. Off: fills the clip open in the editor. */
+function fillPattern(pt,edT,edC){if(PREFS.fillHi===false||S.view==='session')return fillClip(pt,edT,edC);
+  const t=selTrack()||edT;if(!t||t.type!=='midi')return toast('Patterns fill instrument tracks: highlight one first');
+  let cs=[...CSEL].map(id=>findClip(id)).filter(r=>r&&r.t===t&&!r.slot).map(r=>r.c);
+  if(!cs.length&&t===edT&&edC)cs=[edC];if(!cs.length){const at=T.pos,k=t.clips.find(k=>k.start<=at+1e-9&&at<k.start+k.length);if(k)cs=[k]}
+  const{len,notes}=pt.get();pushUndo();
+  if(!cs.length){const free=(a,b)=>!t.clips.some(k=>k.start<b-1e-9&&k.start+k.length>a+1e-9);let at=Math.floor(T.pos/4)*4;if(!free(at,at+len))at=Math.ceil(t.clips.reduce((m,k)=>Math.max(m,k.start+k.length),0)/4)*4;
+    const c={id:uid(),start:at,length:len,notes:notes.map(n=>({...n})),name:pt.name};t.clips.push(c);setSelection([c.id]);commit();return toast(`Added ${pt.name} to ${t.name} at bar ${at/4+1}`)}
+  for(const c of cs){c.notes=notes.map(n=>({...n}));if(c.length>len+1e-9)c.loopLen=len;else{c.length=len;delete c.loopLen}c.name=pt.name}
+  PR.sel=new Set();PR.range=null;commit();toast(`Replaced ${cs.length>1?cs.length+' clips':'the clip'} on ${t.name} with ${pt.name}`)}
 function fillClip(pt,t,c){const{len,notes}=pt.get();pushUndo();c.notes=notes;c.length=len;delete c.loopLen;c.name=pt.name;commit();toast(`Filled clip with ${pt.name}`)}
 function insertPattern(pt,target){
   const{len,notes}=pt.get();let t=target||selTrack();const isDr=pt.kind==='drums';const fits=!!target||t&&t.type==='midi'&&t.inst&&((t.inst.type==='drums')===isDr);
@@ -5084,7 +5102,7 @@ function ccList(){const m=S.cc||{},ks=Object.keys(m);if(!ks.length)return[{sep:1
   return[{sep:1},{head:'Controller mappings (click to remove)'},...ks.map(k=>{const t=trackById(m[k].tid),info=t&&autoParam(t,m[k].key);return{label:`${ccName(k)} → ${t?t.name:'missing track'} · ${info?info.label:m[k].key}`,fn:()=>{delete S.cc[k];touch();toast('MIDI mapping removed')}}}),{label:'Remove all mappings',fn:()=>{S.cc={};touch();toast('All MIDI mappings removed')}}]}
 
 /* ---------- updates: the hosted copy checks version.json and offers a one-click update ---------- */
-const APP_VERSION=34;const UPD={latest:0,notes:''};
+const APP_VERSION=35;const UPD={latest:0,notes:''};
 const canUpdate=()=>!inClaude()&&/^https?:$/.test(location.protocol);
 async function checkUpdate(manual){if(!canUpdate()){if(manual)toast('This copy always opens the newest version');return}
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();UPD.latest=+j.version||0;UPD.notes=j.notes||'';renderUpdBtn();
@@ -5112,6 +5130,7 @@ function fileMenu(btn){menuAt(btn,[
 function viewMenu(btn){const cur=document.documentElement.dataset.skin||'tape';menuAt(btn,[
   {head:'Skin'},...SKINS.map(([v,l])=>({label:l,checked:cur===v,fn:()=>applySkin(v)})),{sep:1},
   {label:'On-screen keyboard and pads',checked:PAD.open,fn:()=>togglePad()},{label:'Computer MIDI keyboard',kbd:'M',checked:PREFS.kbOn,fn:toggleKb},{label:'Show key map while it’s on',checked:PREFS.kbStrip===true,fn:()=>{PREFS.kbStrip=PREFS.kbStrip!==true;savePrefs();renderKbStrip()}},{label:'Metronome',checked:!!S.metro,fn:()=>{S.metro=!S.metro;renderTransport();touch()}},{sep:1},
+  {label:'Fill from pattern replaces the highlighted track’s clip',checked:PREFS.fillHi!==false,fn:()=>{PREFS.fillHi=PREFS.fillHi===false;savePrefs();renderDock();toast(PREFS.fillHi?'Fill from pattern now replaces the highlighted track’s clip':'Fill from pattern now fills the clip open in the editor')}},{sep:1},
   {label:'Browser',kbd:'Ctrl+Alt+B',checked:!$('.main').classList.contains('nolib'),fn:toggleLib},{label:'Plugin windows',kbd:'Ctrl+Alt+P',checked:!$('#wins').hidden,fn:toggleAllWins},
   {label:'Session view',kbd:'Tab',checked:S.view==='session',fn:()=>setView(S.view==='session'?'arr':'session')},
   {label:'Mixer',kbd:'Ctrl+Alt+M',checked:S.tab==='mixer',fn:toggleMixer},{label:'Channel rack',kbd:'F6',checked:S.tab==='rack',fn:()=>setTab('rack')},{sep:1},
